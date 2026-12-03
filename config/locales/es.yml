@@ -1,0 +1,9 @@
+default_title: "Programa"
+all_activities: "Todo"
+activity_filter: "Tipo de actividad"
+program_days: "Días del programa"
+offline_available: "Disponible sin conexión"
+saved_at_intro: "Copia local guardada el"
+no_matching_activities: "No hay actividades de este tipo para este día."
+saved_at_format: "%{day} de %{month} de %{year}, %{time} UTC"
+months: [enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre]

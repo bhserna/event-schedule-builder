@@ -1,0 +1,9 @@
+default_title: "Schedule"
+all_activities: "All activities"
+activity_filter: "Activity type"
+program_days: "Schedule days"
+offline_available: "Available offline"
+saved_at_intro: "Local copy saved on"
+no_matching_activities: "There are no activities of this type on this day."
+saved_at_format: "%{month} %{day}, %{year}, %{time} UTC"
+months: [January, February, March, April, May, June, July, August, September, October, November, December]

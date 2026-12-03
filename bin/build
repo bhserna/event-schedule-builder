@@ -1,0 +1,72 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "digest"
+require "erb"
+require "fileutils"
+require "json"
+require "yaml"
+abort 'Uso: bin/build programa.xlsx | "URL de Google Sheets"' unless ARGV.size == 1
+
+require_relative "../config/program"
+require_relative "../lib/spreadsheet/google_sheet"
+require_relative "../lib/site/index_page"
+
+PROJECT_ROOT = File.expand_path("..", __dir__)
+LOCALES_DIR = File.join(PROJECT_ROOT, "config", "locales")
+
+def read_program(input, config:)
+  if input.match?(%r{\Ahttps?://}i)
+    Spreadsheet::GoogleSheet.with_xlsx(input) { |path| Spreadsheet.read_program(path, config: config) }
+  else
+    Spreadsheet.read_program(input, config: config)
+  end
+rescue Spreadsheet::GoogleSheet::Error, Spreadsheet::Reader::Error, Spreadsheet::Program::Error,
+  SystemCallError, IOError => error
+  abort "No se pudo leer el programa: #{error.message}"
+end
+
+def read_texts(locale)
+  path = File.join(LOCALES_DIR, "#{locale}.yml")
+  unless /\A[a-z]{2}\z/.match?(locale.to_s) && File.file?(path)
+    abort "No hay traducciones para el idioma #{locale.inspect} en config/locales/."
+  end
+
+  YAML.safe_load_file(path)
+end
+
+def build_site_files(program, config:, texts:)
+  index = Site::IndexPage.new(program: program, config: config, texts: texts).call
+  files = { "index.html" => index }.merge(read_assets)
+  files.merge("sw.js" => render_service_worker(files))
+end
+
+def read_assets
+  assets = File.join(PROJECT_ROOT, "assets")
+  Dir.glob("**/*", base: assets).each_with_object({}) do |path, files|
+    source = File.join(assets, path)
+    files[path] = File.binread(source) if File.file?(source)
+  end
+end
+
+def render_service_worker(files)
+  template = File.read(File.join(PROJECT_ROOT, "templates", "sw.js.erb"))
+  fingerprints = files.map { |path, contents| [path, Digest::SHA256.hexdigest(contents)] }
+  version = Digest::SHA256.hexdigest(template + JSON.generate(fingerprints))
+  ERB.new(template, trim_mode: "-").result_with_hash(version: version, files: JSON.generate(files.keys))
+end
+
+def write_site_files(files, directory:)
+  files.each do |path, contents|
+    destination = File.join(directory, path)
+    FileUtils.mkdir_p(File.dirname(destination))
+    File.binwrite(destination, contents)
+  end
+end
+
+config = Site::CONFIG
+texts = read_texts(config.locale)
+program = read_program(ARGV.first, config: config)
+files = build_site_files(program, config: config, texts: texts)
+write_site_files(files, directory: File.join(PROJECT_ROOT, "dist"))
+puts "Generado dist/index.html y dist/sw.js"

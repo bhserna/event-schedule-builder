@@ -1,0 +1,34 @@
+const scope = new URL(self.registration.scope);
+const cachePrefix = `ultreyapp:${scope.href}:`;
+const cacheName = `${cachePrefix}<%= version %>`;
+const indexUrl = new URL('index.html', scope);
+const precacheUrls = new Set(<%= files %>.map(path => new URL(path, scope).href));
+
+self.addEventListener('install', event => {
+  const requests = [...precacheUrls].map(url => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(requests)));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const oldCaches = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
+    await Promise.all(oldCaches.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const isIndex = request.mode === 'navigate' && url.origin === scope.origin &&
+    (url.pathname === scope.pathname || url.pathname === indexUrl.pathname);
+  const cacheKey = isIndex ? indexUrl.href : request.url;
+  if (!precacheUrls.has(cacheKey)) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    return (await cache.match(cacheKey)) || fetch(request);
+  })());
+});
